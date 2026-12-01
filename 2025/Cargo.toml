@@ -10,3 +10,6 @@ z3 = "0.19.5"
 [[bench]]
 name = "benchmarks"
 harness = false
+
+[profile.bench]
+debug = true
