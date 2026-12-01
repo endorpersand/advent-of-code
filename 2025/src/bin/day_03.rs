@@ -17,7 +17,6 @@ impl Bank {
         let mut memo = vec![vec![0; self.values.len()]; n];
 
         // memo[1 - 1][j]: base case, max(self.values[j..])
-        #[expect(clippy::needless_range_loop)]
         for j in 0..self.values.len() {
             memo[0][j] = *self.values[j..].iter().max().unwrap();
         }

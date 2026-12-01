@@ -4,7 +4,7 @@ fn main() {
     let txt = std::fs::read_to_string("inputs/07.txt").unwrap();
 
     let mut hands: Vec<_> = txt.lines().map(parse).collect();
-    hands.sort_by(|s1, s2| s1.hand.cmp(&s2.hand));
+    hands.sort_by_key(|s1| s1.hand);
     
     let out: usize = hands.iter()
         .enumerate()

@@ -31,8 +31,7 @@ fn main() {
 
         ctr.entry(hit).or_default().push(value);
     }
-    let out: usize = ctr.iter()
-        .filter_map(|(_, values)| match &**values {
+    let out: usize = ctr.values().filter_map(|values| match &**values {
             &[a, b] => Some(a * b),
             _ => None
         })
