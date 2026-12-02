@@ -3,44 +3,22 @@ fn main() {
     soln(&input);
 }
 
-fn compute_travel(program: &[usize]) -> usize {
-    let mut curr = 0;
-    let mut traveled = 0;
-    for &n in program {
-        let delta = n as isize - curr as isize;
-        traveled += match (1..=6).contains(&delta) {
-            true => delta,
-            false => delta + 6
-        } as usize;
-        curr = n;
-    }
-    traveled
+fn index(c: u8) -> Option<i32> {
+    b"oygbvr".iter().position(|&a| a == c).map(|n| n as i32 + 1)
+}
+fn compute_travel(program: &[i32]) -> i32 {
+    program.len() as i32 * 6
+    - (6 - program[0]).rem_euclid(6)
+    - program.windows(2).map(|a| (a[0] - a[1]).rem_euclid(6)).sum::<i32>()
 }
 fn soln(input: &str) {
-    let program: Vec<_> = input.bytes()
-        .map(|c| match c {
-            b'r' => Some(0),
-            b'o' => Some(1),
-            b'y' => Some(2),
-            b'g' => Some(3),
-            b'b' => Some(4),
-            b'v' => Some(5),
-            _ => None
-        })
+    let mut program: Vec<_> = input.bytes()
+        .map(index)
             .collect::<Option<_>>()
             .unwrap();
     
     println!("p1: {}", compute_travel(&program));
 
-    let mut ctr: [_; 6] = std::array::from_fn(|i| (i, 0));
-    for &n in &program {
-        ctr[n].1 += 1;
-    }
-
-    ctr.reverse();
-    ctr.rotate_right(1);
-    let program: Vec<_> = ctr.into_iter()
-        .flat_map(|(n, ct)| vec![n; ct])
-        .collect();
+    program.sort_by_key(|&i| -i);
     println!("p2: {}", compute_travel(&program));
 }
