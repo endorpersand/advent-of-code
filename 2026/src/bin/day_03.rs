@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 fn main() {
     let input = std::fs::read_to_string("inputs/03.txt").unwrap();
     pt1(&input);
@@ -43,12 +41,15 @@ fn compute_rest_of_square(p: Coord, q: Coord) -> Option<[Coord; 2]> {
     let dx = qx.checked_signed_diff(px)?;
     let dy = qy.checked_signed_diff(py)?;
 
-    let r = (qx.checked_sub_signed(dy)?, qy.checked_add_signed(dx)?);
-    let s = (px.checked_sub_signed(dy)?, py.checked_add_signed(dx)?);
+    let r = (px.checked_sub_signed(dy)?, py.checked_add_signed(dx)?);
+    let s = (qx.checked_sub_signed(dy)?, qy.checked_add_signed(dx)?);
     Some([r, s])
 }
 fn pt2(input: &str) {
-    let mut points: BTreeSet<Coord> =
+    fn contains<T: Ord>(t: &[T], x: &T) -> bool {
+        t.binary_search(x).is_ok()
+    }
+    let points: Vec<Coord> =
         input.lines().enumerate()
             .flat_map(|(r, line)| {
                 line.bytes()
@@ -58,9 +59,14 @@ fn pt2(input: &str) {
             .collect();
     
     let mut count = 0;
-    while let Some(p) = points.pop_first() {
-        count += points.iter()
-            .filter(|&&q| compute_rest_of_square(p, q).is_some_and(|[r, s]| points.contains(&r) && points.contains(&s)))
+    let mut it = points.iter();
+    while let Some(&p) = it.next() {
+        let rem = it.as_slice();
+        count += it.clone()
+            .filter(|&&q| {
+                compute_rest_of_square(p, q)
+                    .is_some_and(|[r, s]| contains(rem, &r) && contains(rem, &s))
+            })
             .count();
     }
     println!("p2: {count}");
