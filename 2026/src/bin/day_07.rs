@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 
 use z3::Solver;
-use z3::ast::Real;
+use z3::ast::Complex;
 
 fn main() {
     let input = std::fs::read_to_string("inputs/07.txt").unwrap();
     soln(&input);
 }
 
-type Coord = (i32, i32);
+type Coord = (i64, i64);
 #[derive(Clone, Copy)]
 enum Position<'a> {
     At(Coord),
@@ -47,43 +47,23 @@ fn soln(input: &str) {
         })
         .collect();
     
-    fn get_coord(k: &str) -> (Real, Real) {
-        let x = Real::fresh_const(k);
-        let y = Real::fresh_const(k);
-        (x, y)
-    }
-
+    let gauss = |(re, im)| Complex::from_rationals(re, 1, im, 1);
     let solver = Solver::new();
     let mut consts = HashMap::new();
     for &(k, u) in &positions {
-        for key in std::iter::chain([k], u.keys(&mut [""; 2]).iter().copied()) {
-            consts.entry(key).or_insert_with_key(|k| get_coord(k));
+        for &key in std::iter::chain(&[k], &*u.keys(&mut [""; 2])) {
+            consts.entry(key).or_insert_with_key(|k| Complex::fresh_const(k));
         }
     }
-
     for &(k, u) in &positions {
-        let (rx, ry) = &consts[k];
-        match u {
-            Position::Offset { from, delta: (dx, dy) } => {
-                let (ix, iy) = &consts[from];
-                solver.assert(rx.eq(ix + Real::from_int(&dx.into())));
-                solver.assert(ry.eq(iy + Real::from_int(&dy.into())));
-            },
-            Position::Between(k0, k1) => {
-                let (px, py) = &consts[k0];
-                let (qx, qy) = &consts[k1];
-                solver.assert(rx.eq((px + qx) / Real::from_int(&2.into())));
-                solver.assert(ry.eq((py + qy) / Real::from_int(&2.into())));
-            },
-            Position::At((x, y)) => {
-                solver.assert(rx.eq(Real::from_int(&x.into())));
-                solver.assert(ry.eq(Real::from_int(&y.into())));
-            }
-        }
+        solver.assert(consts[k].eq(match u {
+            Position::Offset { from, delta } => &consts[from] + gauss(delta),
+            Position::Between(k0, k1) => (&consts[k0] + &consts[k1]) / Complex::from_int(&2.into()),
+            Position::At(c) => gauss(c)
+        }));
     }
 
-    for [(s0, s1), (x0, x1)] in solver.solutions([&consts["SHOVEL"], &consts["X"]], false).take(100) {
-        println!("SHOVEL: {:?}, {:?}", s0.as_rational(), s1.as_rational());
-        println!("X: {:?}, {:?}", x0.as_rational(), x1.as_rational());
-    }
+    let [s, x] = solver.check_and_get_model([&consts["SHOVEL"], &consts["X"]], false).unwrap();
+    println!("SHOVEL: {s:?}");
+    println!("X: {x:?}");
 }
