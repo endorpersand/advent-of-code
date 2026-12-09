@@ -1,5 +1,7 @@
 use std::fmt::Write;
 
+use petgraph::unionfind::UnionFind;
+
 fn main() {
     let input = std::fs::read_to_string("inputs/09.txt").unwrap();
     soln(&input);
@@ -30,18 +32,6 @@ impl Dir {
             Dir::Left => (r, c.checked_sub(1)?),
             Dir::Right => (r, c.checked_add(1)?),
         })
-    }
-    fn from_movement(source: Coord, target: Coord) -> Self {
-        let (sr, sc) = source;
-        let (tr, tc) = target;
-
-        match tr.checked_signed_diff(sr).zip(tc.checked_signed_diff(sc)).unwrap() {
-            (-1, 0) => Self::Up,
-            (1, 0) => Self::Down,
-            (0, -1) => Self::Left,
-            (0, 1) => Self::Right,
-            _ => unreachable!("bad movement")
-        }
     }
 }
 
@@ -130,6 +120,17 @@ impl Tile {
             _ => unreachable!("configuration should not be constructible"),
         }
     }
+    fn into_dirs(self) -> Option<[Dir; 2]> {
+        match self {
+            Tile::UD => Some([Dir::Up, Dir::Down]),
+            Tile::LR => Some([Dir::Left, Dir::Right]),
+            Tile::DR => Some([Dir::Down, Dir::Right]),
+            Tile::DL => Some([Dir::Down, Dir::Left]),
+            Tile::UR => Some([Dir::Up, Dir::Right]),
+            Tile::UL => Some([Dir::Up, Dir::Left]),
+            _ => None,
+        }
+    }
 }
 impl From<u8> for Tile {
     fn from(value: u8) -> Self {
@@ -213,6 +214,11 @@ impl std::fmt::Display for Grid {
         Ok(())
     }
 }
+
+fn coord_iter(dims: (usize, usize)) -> impl Iterator<Item = Coord> {
+    let (n_rows, n_cols) = dims;
+    (0..n_rows).flat_map(move |r| (0..n_cols).map(move |c| (r, c)))
+}
 fn soln(input: &str) {
     let grid = input
         .lines()
@@ -220,7 +226,7 @@ fn soln(input: &str) {
         .collect();
     let mut grid = Grid { grid };
 
-    let (n_rows, n_cols) = grid.dims();
+    let dims @ (n_rows, n_cols) = grid.dims();
 
     // Part 1:
     let mut changed = true;
@@ -246,80 +252,68 @@ fn soln(input: &str) {
     }
 
     println!("p1: {}", grid.print_time());
+    // println!("{grid}");
 
-    let count_traces = grid
+    // Update components:
+    let count_obs = grid
         .grid
         .iter()
         .flatten()
-        .filter(|&&t| t != Tile::Obs)
+        .filter(|&&t| t == Tile::Obs)
         .count();
 
-    const START: Coord = (0, 0);
-    const END: Coord = (1, 0);
-
-    let mut path = vec![START];
-    let mut frontier = vec![((0, 1), 1, Dir::Right)];
-
-    println!("{grid}");
-
-    while let Some((curr, len, enter_from)) = frontier.pop() {
-        path.truncate(len);
-        if !path.contains(&curr) {
-            path.push(curr);
-            if curr == END {
-                break;
+    let mut components = UnionFind::<usize>::new(n_cols * n_rows);
+    let mut component_len = components.len();
+    let uf_encode = |(r, c)| r * n_cols + c;
+    let update = |components: &mut UnionFind<usize>, len: &mut usize, p, t| {
+        let up = uf_encode(p);
+        if let Some(dd) = Tile::into_dirs(t) {
+            for d in dd {
+                let q = d.move_coord(p).unwrap();
+                let uq = uf_encode(q);
+                if components.union(up, uq) {
+                    *len -= 1;
+                }
             }
-
-            let mut acceptable_dirs = vec![];
-            for d in Dir::ALL {
-                if d.inverse() != enter_from
-                    && let Some(c) = d.move_coord(curr)
-                    && let Some(t) = grid.get(c)
-                {
-                    // Don't allow transferring to the end until
-                    // we've traversed literally everything else
-                    if c == END && path.len() + 1 < count_traces {
-                        continue;
-                    }
-                    match t.passable_in_dir(d.inverse()) {
-                        Some(false) => continue,
-                        Some(true) => {
-                            acceptable_dirs = vec![(c, d)];
-                            break;
-                        }
-                        None => {
-                            acceptable_dirs.push((c, d));
+        }
+    };
+    // Construct current set of components:
+    for p in coord_iter(dims) {
+        update(&mut components, &mut component_len, p, grid[p]);
+    }
+    
+    let mut changed = true;
+    while changed {
+        changed = false;
+        // Check for each coord:
+        for p in coord_iter(dims) {
+            if matches!(grid[p], Tile::None) {
+                let neighbors = grid.neighbors(p);
+                // Check if a channel is already forced to exist:
+                let mut channels = std::array::from_fn(|i| {
+                    neighbors[i].map_or(Some(false), |n| n.passable_in_dir(Dir::ALL[i].inverse()))
+                });
+                
+                if component_len > count_obs + 1 {
+                    for (d, chan) in std::iter::zip(Dir::ALL, &mut channels) {
+                        if chan.is_none() {
+                            let q = d.move_coord(p).unwrap();
+                            if components.equiv(uf_encode(p), uf_encode(q)) {
+                                chan.replace(false);
+                            }
                         }
                     }
                 }
+
+                if let Some(t) = Tile::from_channels(channels) {
+                    grid[p] = t;
+                    update(&mut components, &mut component_len, p, t);
+                    changed = true;
+                }
             }
-            frontier.extend({ acceptable_dirs.into_iter().map(|(c, d)| (c, path.len(), d)) })
         }
     }
 
-    assert_eq!(path.last(), Some(&END), "expected path to loop");
-    path.push((0, 0));
-    for &[prev, curr, next] in path.array_windows() {
-        if grid[curr] == Tile::None {
-            grid[curr] = Tile::from_dirs([
-                Dir::from_movement(curr, prev),
-                Dir::from_movement(curr, next)
-            ]);
-        }
-    }
-
+    // println!("{grid}");
     println!("p2: {}", grid.print_time());
-}
-
-#[derive(Default)]
-struct Progress {
-    i: usize
-}
-impl Progress {
-    fn tick(&mut self, f: impl FnOnce(usize)) {
-        if self.i.is_multiple_of(10000) {
-            f(self.i);
-        }
-        self.i += 1;
-    }
 }
