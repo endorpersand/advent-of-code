@@ -1,5 +1,9 @@
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, VecDeque};
+
 use pathfinding::NodeRefs;
-use pathfinding::directed::bfs::{bfs, bfs_bidirectional, bfs_reach};
+use pathfinding::directed::astar::astar;
+use pathfinding::directed::bfs::{bfs_bidirectional, bfs_reach};
 
 fn main() {
     let input = std::fs::read_to_string("inputs/10.txt").unwrap();
@@ -69,17 +73,32 @@ impl Region {
         })
     }
     fn instructions_needed_bc(&self) -> usize {
+        // Precompute all distances:
+        let mut frontier: VecDeque<_> = self.shelters.iter().map(|&c| (c, 0)).collect();
+        let mut distances: HashMap<_, _> = frontier.iter().copied().collect();
+        while let Some((c, d)) = frontier.pop_front() {
+            for n in self.neighbors(c) {
+                if let Entry::Vacant(e) = distances.entry(n) {
+                    e.insert(d + 1);
+                    frontier.push_back((n, d + 1));
+                }
+            }
+        }
+
         let end: Vec<_> = self
             .robots
             .iter()
             .map(|&r| self.find_shelter(r).unwrap())
             .collect();
-        bfs(
+
+        astar(
             &self.robots,
-            |s| self.neighbors_bc(s.to_vec()),
+            |s| self.neighbors_bc(s.to_vec()).map(|x| (x, 1)),
+            |s| s.iter().map(|start| distances[start]).max().unwrap(),
             |s| s == &end,
         )
         .unwrap()
+        .0
         .len()
             - 1
     }
