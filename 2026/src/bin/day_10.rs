@@ -1,5 +1,5 @@
 use pathfinding::NodeRefs;
-use pathfinding::directed::bfs::{bfs, bfs_bidirectional};
+use pathfinding::directed::bfs::{bfs, bfs_bidirectional, bfs_reach};
 
 fn main() {
     let input = std::fs::read_to_string("inputs/10.txt").unwrap();
@@ -50,7 +50,10 @@ impl Region {
             .sum()
     }
 
-    fn neighbors_bc(&self, coords: &[Option<Coord>]) -> impl Iterator<Item = Vec<Option<Coord>>> {
+    fn find_shelter(&self, c: Coord) -> Option<Coord> {
+        bfs_reach(c, |&c| self.neighbors(c)).find(|s| self.shelters.contains(s))
+    }
+    fn neighbors_bc(&self, coords: Vec<Coord>) -> impl Iterator<Item = Vec<Coord>> {
         [
             (-1, 0), // U
             (1, 0),  // D
@@ -61,20 +64,20 @@ impl Region {
         .map(move |d| {
             coords
                 .iter()
-                .map(|mc| {
-                    mc.map(|c| self.move_coord(c, d).unwrap_or(c))
-                        .filter(|nc| !self.shelters.contains(nc))
-                })
+                .map(|&c| self.move_coord(c, d).unwrap_or(c))
                 .collect()
         })
-        .filter(move |superposition| coords != superposition)
     }
     fn instructions_needed_bc(&self) -> usize {
-        let start: Vec<_> = self.robots.iter().map(|&s| Some(s)).collect();
+        let end: Vec<_> = self
+            .robots
+            .iter()
+            .map(|&r| self.find_shelter(r).unwrap())
+            .collect();
         bfs(
-            &start,
-            |s| self.neighbors_bc(s).collect::<Vec<_>>(),
-            |s| s.iter().all(|end| end.is_none()),
+            &self.robots,
+            |s| self.neighbors_bc(s.to_vec()),
+            |s| s == &end,
         )
         .unwrap()
         .len()
